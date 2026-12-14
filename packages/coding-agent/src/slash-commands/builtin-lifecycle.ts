@@ -435,6 +435,42 @@ async function handleMemory(command: ParsedSlashCommand, runtime: SlashCommandRu
 			await runtime.output(payload ?? `Memory queue is not available for the ${backend.id} backend.`);
 			return;
 		}
+		case "search": {
+			const query = command.args.trim().slice("search".length).trim();
+			if (!query) return usage("Usage: /memory search <query>", runtime);
+			const result = await backend.search?.({ agentDir, cwd, session }, query, { limit: 10 });
+			if (!result) {
+				await runtime.output(`Memory search is not available for the ${backend.id} backend.`);
+				return;
+			}
+			if (result.count === 0) {
+				await runtime.output(`No facts matched "${query}".`);
+				return;
+			}
+			await runtime.output(
+				result.items
+					.map(
+						(item, index) =>
+							`#${item.id ?? index + 1}${item.score === undefined ? "" : ` (score ${item.score.toFixed(3)})`}\n${item.content}`,
+					)
+					.join("\n\n"),
+			);
+			return;
+		}
+		case "save": {
+			const content = command.args.trim().slice("save".length).trim();
+			if (!content) return usage("Usage: /memory save <fact>", runtime);
+			const result = await backend.save?.(
+				{ agentDir, cwd, session },
+				{ content, source: "coding-agent-memory-command" },
+			);
+			await runtime.output(
+				result && result.stored > 0
+					? `Stored ${result.stored} memor${result.stored === 1 ? "y" : "ies"}.`
+					: (result?.message ?? `Memory save is not available for the ${backend.id} backend.`),
+			);
+			return;
+		}
 		case "stats":
 		case "diagnose": {
 			const hook = verb === "stats" ? backend.stats : backend.diagnose;
@@ -448,7 +484,10 @@ async function handleMemory(command: ParsedSlashCommand, runtime: SlashCommandRu
 				runtime,
 			);
 		default:
-			return usage("Usage: /memory <view|stats|diagnose|clear|reset|enqueue|rebuild|queue|sync>", runtime);
+			return usage(
+				"Usage: /memory <view|stats|diagnose|search|save|clear|reset|enqueue|rebuild|queue|sync>",
+				runtime,
+			);
 	}
 }
 
@@ -814,6 +853,8 @@ export const BUILTIN_LIFECYCLE_SLASH_COMMANDS: ReadonlyArray<SlashCommandSpec> =
 			view: "Show current memory injection payload",
 			stats: "Show memory backend statistics",
 			diagnose: "Run memory backend diagnostics",
+			search: "Search stored facts",
+			save: "Store one fact",
 			queue: "Show pending memory deltas awaiting consolidation",
 			sync: "Run memory consolidation now",
 			clear: "Clear persisted memory data and artifacts",

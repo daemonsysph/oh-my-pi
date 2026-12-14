@@ -3,9 +3,10 @@ import type { AgentTool, AgentToolResult } from "@oh-my-pi/pi-agent-core";
 import { prompt, untilAborted } from "@oh-my-pi/pi-utils";
 import { ensureBankExists } from "../hindsight/bank";
 import reflectDescription from "../prompts/tools/reflect.md" with { type: "text" };
+import { formatHits } from "../holo/format";
 import type { ToolSession } from ".";
 import { cfgMemoryBackend } from "../memory-backend/settings";
-import { hasRecallBackend, logFailure, requireHindsight, requireMnemopi } from "./memory-tool-support";
+import { hasRecallBackend, logFailure, requireHindsight, requireHolo, requireMnemopi } from "./memory-tool-support";
 
 const memoryReflectSchema = type({
 	query: type("string").describe("question to answer"),
@@ -42,6 +43,13 @@ export class MemoryReflectTool implements AgentTool<typeof memoryReflectSchema> 
 	}
 
 	#reflect({ query, context }: MemoryReflectParams): Promise<string> {
+		if (cfgMemoryBackend.get(this.session.settings) === "holo") {
+			const state = requireHolo(this.session);
+			return logFailure("reflect", { backend: "holo", db: state.dbPath }, async () => {
+				const hits = await state.search(query, { limit: 10 });
+				return hits.length === 0 ? NOTHING_FOUND : `Based on recalled memories:\n\n${formatHits(hits)}`;
+			});
+		}
 		if (cfgMemoryBackend.get(this.session.settings) === "mnemopi") {
 			const state = requireMnemopi(this.session);
 			return logFailure("reflect", { backend: "mnemopi", bank: state.config.bank }, async () => {

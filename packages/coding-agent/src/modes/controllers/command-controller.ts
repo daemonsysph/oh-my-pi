@@ -1236,12 +1236,69 @@ export class CommandController {
 			return;
 		}
 
+		if (action === "search") {
+			const query = argumentText.slice("search".length).trim();
+			if (!query) {
+				this.ctx.showError("Usage: /memory search <query>");
+				return;
+			}
+			try {
+				const result = await backend.search?.(
+					{ agentDir, cwd: this.ctx.sessionManager.getCwd(), session: this.ctx.session },
+					query,
+					{ limit: 10 },
+				);
+				if (!result) {
+					this.ctx.showError(`Memory search is not available for the ${backend.id} backend.`);
+					return;
+				}
+				if (result.count === 0) {
+					this.ctx.showStatus(`No facts matched "${query}".`);
+					return;
+				}
+				const markdown = result.items
+					.map(
+						(item, index) =>
+							`### ${item.id ?? index + 1}${item.score === undefined ? "" : ` (score ${item.score.toFixed(3)})`}\n\n${item.content}`,
+					)
+					.join("\n\n");
+				this.#showMarkdownPanel("Memory Search", markdown);
+			} catch (error) {
+				this.ctx.showError(`Memory search failed: ${error instanceof Error ? error.message : String(error)}`);
+			}
+			return;
+		}
+
+		if (action === "save") {
+			const content = argumentText.slice("save".length).trim();
+			if (!content) {
+				this.ctx.showError("Usage: /memory save <fact>");
+				return;
+			}
+			try {
+				const result = await backend.save?.(
+					{ agentDir, cwd: this.ctx.sessionManager.getCwd(), session: this.ctx.session },
+					{ content, source: "coding-agent-memory-command" },
+				);
+				if (!result || result.stored === 0) {
+					this.ctx.showError(result?.message ?? `Memory save is not available for the ${backend.id} backend.`);
+					return;
+				}
+				this.ctx.showStatus(`Stored ${result.stored} memor${result.stored === 1 ? "y" : "ies"}.`);
+			} catch (error) {
+				this.ctx.showError(`Memory save failed: ${error instanceof Error ? error.message : String(error)}`);
+			}
+			return;
+		}
+
 		if (action === "mm") {
 			await this.#handleMentalModelsSubcommand(argumentText);
 			return;
 		}
 
-		this.ctx.showError("Usage: /memory <view|stats|diagnose|clear|reset|enqueue|rebuild|queue|sync|mm ...>");
+		this.ctx.showError(
+			"Usage: /memory <view|stats|diagnose|search|save|clear|reset|enqueue|rebuild|queue|sync|mm ...>",
+		);
 	}
 
 	async #handleMentalModelsSubcommand(argumentText: string): Promise<void> {

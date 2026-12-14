@@ -9,7 +9,13 @@ import { localBackend } from "../memory-backend/local-backend";
 import { cfgMemoryBackend } from "../memory-backend/settings";
 import learnDescription from "../prompts/tools/learn.md" with { type: "text" };
 import type { ToolSession } from ".";
-import { hasRecallBackend, rememberToolFact, requireHindsight, requireMnemopi } from "./memory-tool-support";
+import {
+	hasRecallBackend,
+	rememberToolFact,
+	requireHindsight,
+	requireHolo,
+	requireMnemopi,
+} from "./memory-tool-support";
 
 const lessonFields = {
 	memory: type("string").describe("the durable, self-contained lesson to remember (what, when, why)"),
@@ -140,6 +146,15 @@ export class LearnTool implements AgentTool<LearnSchema> {
 				);
 			} catch (error) {
 				throw new Error(`Mnemopi did not store the lesson: ${errorMessage(error)}`, { cause: error });
+			}
+			return "Lesson stored";
+		}
+		if (backend === "holo") {
+			const state = requireHolo(this.session);
+			try {
+				await state.add(params.memory, { category: "lesson", trust: 1.0, entities: [] });
+			} catch (error) {
+				throw new Error(`Holo did not store the lesson: ${errorMessage(error)}`, { cause: error });
 			}
 			return "Lesson stored";
 		}

@@ -14,7 +14,7 @@ import type { MnemopiSessionStateApi } from "../mnemopi/state";
 import type { AgentSession } from "../session/agent-session";
 import type { SessionManager } from "../session/session-manager";
 
-export type MemoryBackendId = "off" | "local" | "hindsight" | "mnemopi" | "sharpshooter";
+export type MemoryBackendId = "off" | "local" | "hindsight" | "mnemopi" | "sharpshooter" | "holo";
 
 export interface MemoryBackendStatus {
 	backend: MemoryBackendId;
@@ -117,6 +117,9 @@ export interface MemoryBackend {
 	 * memory backend cannot break the agent loop.
 	 */
 	start(options: MemoryBackendStartOptions): void | Promise<void>;
+
+	/** Release per-session state; called before a backend switch or session disposal. */
+	dispose?(session?: AgentSession): void | Promise<void>;
 
 	/**
 	 * Markdown injected as the system-prompt append section.
