@@ -2,9 +2,10 @@ import { type } from "@oh-my-pi/omptype";
 import { prompt } from "@oh-my-pi/pi-utils";
 import type { AgentTool, AgentToolResult } from "@oh-my-pi/pi-agent-core";
 import memoryEditDescription from "../prompts/tools/memory-edit.md" with { type: "text" };
+import memoryEditHoloDescription from "../prompts/tools/memory-edit-holo.md" with { type: "text" };
 import type { ToolSession } from ".";
 import { cfgMemoryBackend } from "../memory-backend/settings";
-import { requireMnemopi } from "./memory-tool-support";
+import { requireHolo, requireMnemopi } from "./memory-tool-support";
 
 const memoryEditSchema = type({
 	op: type("'update' | 'forget' | 'invalidate'").describe("memory edit operation"),
@@ -21,7 +22,9 @@ export class MemoryEditTool implements AgentTool<typeof memoryEditSchema> {
 	readonly approval = "read" as const;
 	readonly label = "Memory Edit";
 	get description(): string {
-		return prompt.render(memoryEditDescription);
+		return cfgMemoryBackend.get(this.session.settings) === "holo"
+			? prompt.render(memoryEditHoloDescription)
+			: prompt.render(memoryEditDescription);
 	}
 	readonly parameters = memoryEditSchema;
 	readonly strict = true;
@@ -31,10 +34,20 @@ export class MemoryEditTool implements AgentTool<typeof memoryEditSchema> {
 	constructor(private readonly session: ToolSession) {}
 
 	static createIf(session: ToolSession): MemoryEditTool | null {
-		return cfgMemoryBackend.get(session.settings) === "mnemopi" ? new MemoryEditTool(session) : null;
+		const backend = cfgMemoryBackend.get(session.settings);
+		return backend === "mnemopi" || backend === "holo" ? new MemoryEditTool(session) : null;
 	}
 
 	async execute(_id: string, params: MemoryEditParams): Promise<AgentToolResult> {
+		if (cfgMemoryBackend.get(this.session.settings) === "holo") {
+			if (params.op !== "forget") throw new Error("Holographic facts are immutable; use forget.");
+			const id = Number.parseInt(params.id, 10);
+			if (!Number.isSafeInteger(id) || id <= 0) {
+				throw new Error("Holographic memory ids are positive integers from recall output.");
+			}
+			await requireHolo(this.session).forget(id);
+			return { content: [{ type: "text", text: `Memory ${id} forgotten.` }], details: { op: "forget", id } };
+		}
 		const state = requireMnemopi(this.session);
 		const { op, id, content, importance } = params;
 		if (op === "update" && content === undefined && importance === undefined) {

@@ -4,12 +4,14 @@ import { isHindsightConfigured, loadHindsightConfig } from "../hindsight/config"
 import type { HindsightSessionState } from "../hindsight/state";
 import { cfgMemoryBackend } from "../memory-backend/settings";
 import type { MnemopiBankTarget, MnemopiSessionState } from "../mnemopi/state";
+import { type HoloClient, holoClientFor } from "../holo/client";
+import { getHoloSessionState } from "../holo/state";
 import type { ToolSession } from "./registry";
 
-/** Whether the session's memory backend serves retain/recall/reflect: Mnemopi, or a configured Hindsight. */
+/** Whether the session's memory backend serves retain/recall/reflect: Mnemopi, Holo, or a configured Hindsight. */
 export function hasRecallBackend(session: ToolSession): boolean {
 	const backend = cfgMemoryBackend.get(session.settings);
-	if (backend === "mnemopi") return true;
+	if (backend === "mnemopi" || backend === "holo") return true;
 	return backend === "hindsight" && isHindsightConfigured(loadHindsightConfig(session.settings));
 }
 
@@ -18,6 +20,13 @@ export function requireMnemopi(session: ToolSession): MnemopiSessionState {
 	const state = session.getMnemopiSessionState?.();
 	if (!state) throw new Error("Mnemopi backend is not initialised for this session.");
 	return state;
+}
+
+/** The session's Holo state, or a stateless facade for subagents and late tool calls. */
+export function requireHolo(session: ToolSession): HoloClient {
+	const sessionId = session.getSessionId?.();
+	const state = sessionId ? getHoloSessionState(sessionId) : undefined;
+	return state ?? holoClientFor(session);
 }
 
 /** The session's Hindsight state, or the error a tool reports when it is missing. */

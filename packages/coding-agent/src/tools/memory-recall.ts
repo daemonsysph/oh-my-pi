@@ -3,9 +3,11 @@ import type { AgentTool, AgentToolResult } from "@oh-my-pi/pi-agent-core";
 import { pluralize, prompt, untilAborted } from "@oh-my-pi/pi-utils";
 import { formatCurrentTime, formatMemories } from "../hindsight/content";
 import recallDescription from "../prompts/tools/recall.md" with { type: "text" };
+import recallHoloDescription from "../prompts/tools/recall-holo.md" with { type: "text" };
+import { formatHits } from "../holo/format";
 import type { ToolSession } from ".";
 import { cfgMemoryBackend } from "../memory-backend/settings";
-import { hasRecallBackend, logFailure, requireHindsight, requireMnemopi } from "./memory-tool-support";
+import { hasRecallBackend, logFailure, requireHindsight, requireHolo, requireMnemopi } from "./memory-tool-support";
 
 const memoryRecallSchema = type({
 	query: type("string").describe("natural language search query"),
@@ -18,7 +20,9 @@ export class MemoryRecallTool implements AgentTool<typeof memoryRecallSchema> {
 	readonly approval = "read" as const;
 	readonly label = "Recall";
 	get description(): string {
-		return prompt.render(recallDescription);
+		return cfgMemoryBackend.get(this.session.settings) === "holo"
+			? prompt.render(recallHoloDescription)
+			: prompt.render(recallDescription);
 	}
 	readonly parameters = memoryRecallSchema;
 	readonly strict = true;
@@ -43,6 +47,14 @@ export class MemoryRecallTool implements AgentTool<typeof memoryRecallSchema> {
 
 	/** The backend's matches, formatted; `undefined` when nothing matched. */
 	#recall(query: string): Promise<{ count: number; formatted: string } | undefined> {
+		if (cfgMemoryBackend.get(this.session.settings) === "holo") {
+			const state = requireHolo(this.session);
+			return logFailure("recall", { backend: "holo", db: state.dbPath }, async () => {
+				const hits = await state.search(query, { limit: 10 });
+				if (hits.length === 0) return undefined;
+				return { count: hits.length, formatted: formatHits(hits) };
+			});
+		}
 		if (cfgMemoryBackend.get(this.session.settings) === "mnemopi") {
 			const state = requireMnemopi(this.session);
 			return logFailure("recall", { backend: "mnemopi", bank: state.config.bank }, async () => {

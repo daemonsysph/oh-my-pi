@@ -7,14 +7,14 @@ import { all as allSettings, combine, type Derived } from "../config/registry";
 import type { Settings } from "../config/settings";
 import type { HindsightSessionState } from "../hindsight/state";
 import { resolveMemoryBackend } from "../memory-backend/resolve";
-import type { MemoryBackendStartOptions } from "../memory-backend/types";
+import type { MemoryBackend, MemoryBackendStartOptions } from "../memory-backend/types";
 import type { MnemopiSessionState } from "../mnemopi/state";
 import { releaseSharpshooterSession } from "../sharpshooter/backend";
 
 import { cfgMemoryBackend } from "../memory-backend/settings";
 
 /** Id prefixes of the memory backends' own settings; their live edits reconfigure the active backend. */
-const MEMORY_BACKEND_SETTING_PREFIXES: readonly string[] = ["hindsight.", "mnemopi.", "sharpshooter."];
+const MEMORY_BACKEND_SETTING_PREFIXES: readonly string[] = ["hindsight.", "mnemopi.", "sharpshooter.", "holo."];
 
 let memorySettings: Derived<Record<string, unknown>> | undefined;
 
@@ -73,6 +73,8 @@ export class SessionMemory {
 	#observedSettings: Record<string, unknown> | undefined;
 	/** Dispatched setting changes still running, including backend hooks that run outside the transition queue. */
 	readonly #settingsChanges = new Set<Promise<void>>();
+	/** Backend whose per-session state is installed; disposed before a switch. */
+	#activeBackend: MemoryBackend | undefined;
 
 	constructor(
 		host: SessionMemoryHost,
@@ -262,6 +264,15 @@ export class SessionMemory {
 
 	async #disposeMemoryBackendState(consolidateMnemopi = true, retainMnemopi = true): Promise<void> {
 		this.cancelLocalMemoryStartup();
+		const outgoing = this.#activeBackend;
+		this.#activeBackend = undefined;
+		if (outgoing?.dispose) {
+			try {
+				await outgoing.dispose(this.#host.memoryBackendSession());
+			} catch (error) {
+				logger.warn("Memory lifecycle: backend dispose failed", { backend: outgoing.id, error: String(error) });
+			}
+		}
 		try {
 			releaseSharpshooterSession(this.#host.memoryBackendSession());
 		} catch (error) {
@@ -333,6 +344,7 @@ export class SessionMemory {
 			this.#runtimeCwd = cwd;
 			if (this.#memoryAgentDir && this.#memoryTaskDepth === 0 && !this.#host.isDisposed()) {
 				const backend = await resolveMemoryBackend(this.#host.settings);
+				this.#activeBackend = backend;
 				await backend.start({
 					session: this.#host.memoryBackendSession(),
 					settings: this.#host.settings,

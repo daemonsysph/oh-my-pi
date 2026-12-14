@@ -6,7 +6,13 @@ import retainDescription from "../prompts/tools/retain.md" with { type: "text" }
 import type { ToolSession } from ".";
 import { isGlobalMemoryScopeAvailable } from "../memory-backend/global-scope";
 import { cfgMemoryBackend } from "../memory-backend/settings";
-import { hasRecallBackend, rememberToolFact, requireHindsight, requireMnemopi } from "./memory-tool-support";
+import {
+	hasRecallBackend,
+	rememberToolFact,
+	requireHindsight,
+	requireHolo,
+	requireMnemopi,
+} from "./memory-tool-support";
 
 const retainItem = {
 	content: type("string").describe("information to remember"),
@@ -59,6 +65,30 @@ export class MemoryRetainTool implements AgentTool<MemoryRetainSchema, MemoryRet
 		const { items } = params;
 		const count = items.length;
 		const anyGlobal = items.some(item => item.scope === "global");
+		if (cfgMemoryBackend.get(this.session.settings) === "holo") {
+			if (anyGlobal) throw new Error("Global memory scope is not available with the holo memory backend.");
+			const state = requireHolo(this.session);
+			const storedIds: string[] = [];
+			for (const [index, item] of items.entries()) {
+				const text = item.context?.trim()
+					? `${item.content.trim()}\nContext: ${item.context.trim()}`
+					: item.content.trim();
+				try {
+					storedIds.push(String(await state.add(text, { category: "fact", trust: 1.0, entities: [] })));
+				} catch (error) {
+					const reason = error instanceof Error ? error.message : String(error);
+					const kept =
+						storedIds.length === 0
+							? "Nothing was stored."
+							: `Stored before the failure and kept: ${storedIds.map((id, i) => `item ${i + 1} (id ${id})`).join(", ")}.`;
+					const untried = index + 1 < count ? " Later items were not attempted." : "";
+					throw new Error(`Holo did not store item ${index + 1} of ${count}: ${reason}. ${kept}${untried}`, {
+						cause: error,
+					});
+				}
+			}
+			return { content: [{ type: "text", text: `${formatCount("memory", count)} stored.` }], details: { count } };
+		}
 		if (cfgMemoryBackend.get(this.session.settings) === "mnemopi") {
 			const state = requireMnemopi(this.session);
 			// Resolve the global bank first, so an unsupported scoping mode rejects the batch before any item is stored.
