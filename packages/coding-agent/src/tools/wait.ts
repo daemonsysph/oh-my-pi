@@ -614,11 +614,12 @@ export class WaitTool implements AgentTool<typeof waitSchema, CoordinationDetail
 					.slice(0, RECENTLY_EVICTED_SHOWN)
 					.map(record => `\n- ${describeEvictedJob(record, callStartedAt)}`)
 					.join("");
+				const emptyText = `Nothing to wait for: ${noReplyText(replies)}${gone ? `\nFinished earlier:${gone}` : ""}${this.#endTurn ? "\n\nNothing else left? End your turn: results and messages start your next one." : ""}`;
 				return {
 					content: [
 						{
 							type: "text",
-							text: `Nothing to wait for: ${noReplyText(replies)}${gone ? `\nFinished earlier:${gone}` : ""}`,
+							text: emptyText,
 						},
 					],
 					details: { op: "wait", jobs: [] },
