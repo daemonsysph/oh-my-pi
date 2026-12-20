@@ -208,7 +208,7 @@ export const holoBackend: MemoryBackend = {
 		const state = getHoloSessionState(session.sessionId);
 		if (!state) return;
 		await state.clearSession();
-		await session.refreshBaseSystemPrompt();
+		await session.proposeHeadRefresh();
 	},
 
 	async enqueue(_agentDir: string, _cwd: string, session?: AgentSession): Promise<void> {
